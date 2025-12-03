@@ -69,16 +69,25 @@ class WP_Security_Hardening
     /**
      * Disable user enumeration via author archives and REST API
      */
-    private function disable_user_enumeration()
-    {
-        // Block author archive access
-        if (!is_admin() && isset($_REQUEST['author'])) {
-            wp_die('Author archives are disabled for security reasons.', 'Forbidden', array('response' => 403));
-        }
-
-        // Block author queries
-        add_action('parse_query', function ($query) {
+    private function disable_user_enumeration() {
+        // Block author archive access (only on actual author archive pages, not comment submissions)
+        add_action('template_redirect', function() {
+            if (!is_admin() && is_author()) {
+                // Allow comment form submissions (they may have 'author' field but aren't author archives)
+                if (isset($_POST['comment']) || isset($_POST['submit']) || strpos($_SERVER['REQUEST_URI'], 'wp-comments-post.php') !== false) {
+                    return;
+                }
+                wp_die('Author archives are disabled for security reasons.', 'Forbidden', array('response' => 403));
+            }
+        }, 1);
+        
+        // Block author queries via parse_query (but allow comment processing)
+        add_action('parse_query', function($query) {
             if (!is_admin() && $query->is_author()) {
+                // Don't block if it's a comment submission
+                if (isset($_POST['comment']) || isset($_POST['submit']) || strpos($_SERVER['REQUEST_URI'], 'wp-comments-post.php') !== false) {
+                    return;
+                }
                 $query->set_404();
                 status_header(404);
             }
